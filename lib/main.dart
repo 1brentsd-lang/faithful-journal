@@ -6,6 +6,7 @@ import 'package:faithful_journal/auth/supabase_auth_manager.dart';
 import 'package:faithful_journal/services/entry_service.dart';
 import 'package:faithful_journal/services/unsaved_changes_service.dart';
 import 'package:faithful_journal/supabase/supabase_config.dart';
+import 'package:faithful_journal/utils/loading_overlay_remover.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,6 +18,17 @@ Future<void> main() async {
   }
 
   runApp(const MyApp());
+
+  // Defensive: some deployment pipelines inject a full-screen HTML loader
+  // (e.g. `.loading-container`) but do not remove it after Flutter boots.
+  // Remove it after the first Flutter frame so it can’t block touches.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    try {
+      removeDeploymentLoadingOverlay();
+    } catch (e) {
+      debugPrint('Failed to remove web loading overlay: $e');
+    }
+  });
 }
 
 class MyApp extends StatelessWidget {

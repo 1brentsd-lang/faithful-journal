@@ -63,7 +63,7 @@ class _MemoryGlanceCard extends StatelessWidget {
     final dateFormat = DateFormat('MMM d, yyyy');
     final title = entry.scriptureReference.trim().isNotEmpty
         ? entry.scriptureReference.trim()
-        : (entry.isQuestion ? 'Question' : 'Reflection');
+        : (entry.isQuestion ? 'Question' : 'Observation');
 
     final excerpt = _excerptFor(entry);
 
@@ -121,8 +121,8 @@ class _MemoryGlanceCard extends StatelessWidget {
     final application = clean(entry.application);
     if (application.isNotEmpty) return application;
 
-    final observation = clean(entry.observation);
-    if (observation.isNotEmpty) return observation;
+    final reflection = clean(entry.reflectionText);
+    if (reflection.isNotEmpty) return reflection;
 
     final prayer = clean(entry.prayer);
     if (prayer.isNotEmpty) return prayer;

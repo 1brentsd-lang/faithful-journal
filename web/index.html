@@ -17,22 +17,265 @@
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="A new Flutter project.">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Faithful Journal">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <!--
+    iOS Home Screen icon (used when users "Add to Home Screen")
+
+    IMPORTANT:
+    - Some deployment pipelines inject additional apple-touch-icon sizes (e.g. 144x144).
+      If those files don't exist, iOS/Chrome can log manifest/icon download errors.
+    - To keep this repo self-consistent (every referenced icon exists), we point iOS to the
+      existing Faithful Journal logo asset.
+
+    Note: iOS will still accept a PNG that isn't an exact pixel match to the declared size.
+  -->
+  <link rel="apple-touch-icon" href="assets/images/FJ_Logo.png?v=6">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/images/FJ_Logo.png?v=6">
+  <link rel="apple-touch-icon-precomposed" href="assets/images/FJ_Logo.png?v=6">
+  <link rel="apple-touch-icon-precomposed" sizes="180x180" href="assets/images/FJ_Logo.png?v=6">
 
   <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="icon" type="image/png" href="favicon.png?v=6"/>
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/Icon-192.png?v=6"/>
 
   <title>Faithful Journal</title>
-  <link rel="manifest" href="manifest.json">
+  <!--
+    Version token for controlled cache invalidation.
+    Bump this value on deployments where you need iOS standalone (Home Screen)
+    to refresh its cached runtime assets.
+  -->
+  <meta name="fj-build-version" content="6">
+  <link rel="manifest" href="manifest.json?v=6">
+
+  <!--
+    Dreamflow published deployments may inject a custom HTML loading layer
+    (e.g. .loading-container/.loading-spinner/.loading-text) while Flutter boots.
+    If that layer fails to get removed in iOS standalone mode, it can sit above
+    Flutter and intercept all touches, making the UI appear "frozen".
+    These styles ensure the loading layer is NEVER allowed to capture pointer
+    events, even if it remains visible.
+  -->
+  <style>
+    .loading-container,
+    .loading-spinner,
+    .loading-text {
+      pointer-events: none !important;
+      touch-action: auto !important;
+      -webkit-user-select: none !important;
+      user-select: none !important;
+      -webkit-touch-callout: none !important;
+    }
+  </style>
 </head>
 <body>
-  <script src="flutter_bootstrap.js" async></script>
+  <script>
+    // Defensive: If a Dreamflow-injected loading overlay exists and fails to be
+    // removed, it can block all interaction. We remove it when Flutter emits
+    // 'flutter-first-frame', and also run timed + mutation-observer fallbacks.
+    (function () {
+      function hideAndRemove(el) {
+        if (!el) return;
+        try {
+          el.style.pointerEvents = 'none';
+          el.style.touchAction = 'auto';
+          el.style.opacity = '0';
+          el.style.visibility = 'hidden';
+          el.style.display = 'none';
+        } catch (_) {}
+        try {
+          if (el.parentNode) el.parentNode.removeChild(el);
+        } catch (_) {}
+      }
+
+      function restoreDocumentInteractivity() {
+        // Some custom loaders lock scrolling or gestures by setting overflow/touch-action.
+        // If those styles remain after Flutter paints, the app can appear non-interactive.
+        try {
+          if (document.documentElement && document.documentElement.style) {
+            if (document.documentElement.style.overflow === 'hidden') document.documentElement.style.overflow = '';
+            if (document.documentElement.style.touchAction === 'none') document.documentElement.style.touchAction = '';
+          }
+          if (document.body && document.body.style) {
+            if (document.body.style.overflow === 'hidden') document.body.style.overflow = '';
+            if (document.body.style.touchAction === 'none') document.body.style.touchAction = '';
+            if (document.body.style.position === 'fixed') document.body.style.position = '';
+            if (document.body.style.width === '100%') document.body.style.width = '';
+          }
+        } catch (_) {
+          // ignore
+        }
+      }
+
+      function removeLoadingOverlays() {
+        try {
+          // Cover both Dreamflow-injected classes and common custom IDs.
+          var overlays = document.querySelectorAll(
+            '.loading-container, .loading-overlay, .loading, #loading, #loader, #splash, #flutter_loading'
+          );
+          for (var i = 0; i < overlays.length; i++) hideAndRemove(overlays[i]);
+          var spinners = document.querySelectorAll('.loading-spinner, .spinner');
+          for (var j = 0; j < spinners.length; j++) hideAndRemove(spinners[j]);
+          var texts = document.querySelectorAll('.loading-text');
+          for (var k = 0; k < texts.length; k++) hideAndRemove(texts[k]);
+
+          restoreDocumentInteractivity();
+        } catch (_) {
+          // ignore
+        }
+      }
+
+      // Primary: Flutter web dispatches this event on first rendered frame.
+      try {
+        window.addEventListener('flutter-first-frame', function () {
+          removeLoadingOverlays();
+        }, { once: true });
+      } catch (_) {}
+
+      // Fallback 1: Once flt-glass-pane exists, remove overlays shortly after.
+      function removeAfterFlutterMount() {
+        try {
+          var pane = document.querySelector('flt-glass-pane');
+          if (pane) {
+            removeLoadingOverlays();
+            return;
+          }
+        } catch (_) {}
+        setTimeout(removeAfterFlutterMount, 150);
+      }
+      setTimeout(removeAfterFlutterMount, 0);
+
+      // Fallback 2: Observe DOM changes for late-inserted overlays.
+      try {
+        var mo = new MutationObserver(function () {
+          removeLoadingOverlays();
+        });
+        mo.observe(document.documentElement, { childList: true, subtree: true });
+        setTimeout(function () {
+          try { mo.disconnect(); } catch (_) {}
+        }, 8000);
+      } catch (_) {
+        // ignore
+      }
+
+      // Fallback 3: Worst-case timed cleanup (non-destructive to sessions/data).
+      setTimeout(removeLoadingOverlays, 1000);
+      setTimeout(removeLoadingOverlays, 3000);
+      setTimeout(removeLoadingOverlays, 7000);
+    })();
+  </script>
+
+  <script>
+    // iOS standalone (Add to Home Screen) is prone to holding onto a stale service worker,
+    // which can leave Flutter in a "renders but doesn't receive input" state if runtime assets
+    // become mismatched across deployments.
+    //
+    // IMPORTANT: We do NOT clear Cache Storage or unregister the service worker on every launch.
+    // Instead, we do a controlled, version-based SW update request that only runs when the
+    // deployed version changes.
+    (function () {
+      var ua = navigator.userAgent || '';
+      var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var isStandalone = (window.navigator.standalone === true) || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+      if (!isIOS || !isStandalone) return;
+
+      try {
+        var meta = document.querySelector('meta[name="fj-build-version"]');
+        var buildVersion = (meta && meta.getAttribute('content')) ? meta.getAttribute('content') : '0';
+        var storageKey = 'fj_pwa_build_version';
+        var seenVersion = null;
+        try {
+          seenVersion = window.localStorage ? localStorage.getItem(storageKey) : null;
+        } catch (_) {
+          seenVersion = null;
+        }
+
+        if (seenVersion === buildVersion) return;
+
+        try {
+          if (window.localStorage) localStorage.setItem(storageKey, buildVersion);
+        } catch (_) {
+          // ignore
+        }
+
+        if (!(navigator.serviceWorker && navigator.serviceWorker.getRegistration)) return;
+
+        // If we have a controller already, the current page is controlled by a SW.
+        // On iOS standalone, it can remain stuck serving stale assets until the page
+        // reloads under the new controller. We only do that *once per build version*.
+        var shouldReloadOnControllerChange = !!navigator.serviceWorker.controller;
+
+        if (shouldReloadOnControllerChange) {
+          var didReloadKey = 'fj_pwa_reloaded_for_build_' + buildVersion;
+          var alreadyReloaded = false;
+          try {
+            alreadyReloaded = window.localStorage ? localStorage.getItem(didReloadKey) === '1' : false;
+          } catch (_) {
+            alreadyReloaded = false;
+          }
+
+          if (!alreadyReloaded) {
+            try {
+              if (window.localStorage) localStorage.setItem(didReloadKey, '1');
+            } catch (_) {
+              // ignore
+            }
+
+            navigator.serviceWorker.addEventListener('controllerchange', function () {
+              // Single reload to ensure all runtime assets are fetched under the new SW.
+              // This preserves cookies/localStorage/IndexedDB (auth sessions).
+              try {
+                window.location.reload();
+              } catch (_) {
+                // ignore
+              }
+            }, { once: true });
+          }
+        }
+
+        navigator.serviceWorker.getRegistration().then(function (reg) {
+          if (!reg) return null;
+
+          function requestSkipWaiting(worker) {
+            if (!worker || !worker.postMessage) return;
+            try {
+              worker.postMessage({ type: 'skipWaiting' });
+            } catch (_) {
+              // ignore
+            }
+          }
+
+          // If a worker is already waiting, activate it.
+          if (reg.waiting) requestSkipWaiting(reg.waiting);
+
+          // If a new worker is installing, ask it to skip waiting once installed.
+          if (reg.installing) {
+            try {
+              reg.installing.addEventListener('statechange', function () {
+                if (reg.installing && reg.installing.state === 'installed') requestSkipWaiting(reg.installing);
+              });
+            } catch (_) {
+              // ignore
+            }
+          }
+
+          // Ask the browser to check for an updated SW script.
+          return (reg.update && typeof reg.update === 'function') ? reg.update() : null;
+        }).catch(function (_) {
+          // ignore
+        });
+      } catch (_) {
+        // ignore
+      }
+    })();
+  </script>
+  <script src="flutter_bootstrap.js?v=6" async></script>
 </body>
 </html>
